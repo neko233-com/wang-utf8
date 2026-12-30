@@ -1,0 +1,75 @@
+// Hex facade over compiler-owned UTF8 scalar validation.
+import Utf8;
+
+pub class Utf8Char {
+    Ok: bool;
+    CodePoint: int64;
+    Bytes: int32;
+}
+fn Bad() -> Utf8Char { return new Utf8Char { Ok:false, CodePoint:0, Bytes:1 }; }
+
+fn ValidHex(hex: string) -> bool {
+    if (hex.Len() > 16777216 || hex.Len() % 2 != 0) { return false; }
+    const raw = hex.AsBytes();
+    if (raw.Len() != hex.Len()) { return false; }
+    var i: int32 = 0;
+    while (i < raw.Len()) {
+        const c: int32 = raw[i] as int32;
+        if (!((c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102))) { return false; }
+        i += 1;
+    }
+    return true;
+}
+
+pub fn CodepointHex(cp: int64) -> string {
+    if (cp < 0 || cp > 1114111) { return ""; }
+    return Crypto.HexEncode(Utf8.encode(cp as int32));
+}
+
+pub fn DecodeFirst(hex: string, bytePos: int32) -> Utf8Char {
+    if (!ValidHex(hex) || bytePos < 0 || bytePos >= hex.Len() / 2) { return Bad(); }
+    const data = Crypto.HexDecodeBytes(hex);
+    const scalar = Utf8.read(data, bytePos);
+    if (scalar.size == 0) { return Bad(); }
+    return new Utf8Char { Ok:true, CodePoint:scalar.point as int64, Bytes:scalar.size };
+}
+
+pub fn ValidateHex(hex: string) -> bool {
+    if (!ValidHex(hex)) { return false; }
+    return Utf8.valid(Crypto.HexDecodeBytes(hex));
+}
+
+pub fn CountRunes(hex: string) -> int64 {
+    if (!ValidHex(hex)) { return -1; }
+    return Utf8.count(Crypto.HexDecodeBytes(hex)) as int64;
+}
+
+pub class Encoded {
+    Ok: bool;
+    Hex: string;
+    ErrorAt: int32;
+}
+
+pub fn FromCodepointsChecked(cps: [int64]) -> Encoded {
+    if (cps.Len() > 262144) { return new Encoded { Ok:false, Hex:"", ErrorAt:-1 }; }
+    var size: int32 = 0;
+    var i: int32 = 0;
+    while (i < cps.Len()) {
+        const cp: int64 = cps[i];
+        if (cp < 0 || cp > 1114111 || Utf8.width(cp as int32) == 0) {
+            return new Encoded { Ok:false, Hex:"", ErrorAt:i };
+        }
+        size += Utf8.width(cp as int32);
+        i += 1;
+    }
+    const output = Bytes.New(size);
+    i = 0;
+    var pos: int32 = 0;
+    while (i < cps.Len()) {
+        pos += Utf8.put_scalar(output,pos,cps[i] as int32);
+        i += 1;
+    }
+    return new Encoded { Ok:true, Hex:Crypto.HexEncode(output), ErrorAt:-1 };
+}
+
+pub fn FromCodepoints(cps: [int64]) -> string { return FromCodepointsChecked(cps).Hex; }

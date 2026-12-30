@@ -1,33 +1,54 @@
-import "../src/lib.wang" as utf8;
+import "../src/Utf8Codec.wang" as Utf8Codec;
 
 @Version("1")
 
 @Test
 fn encodes_decodes_and_validates(){
-    AssertEq(utf8.CodepointHex(65), "41");
-    AssertEq(utf8.CodepointHex(233), "c3a9");
-    AssertEq(utf8.CodepointHex(20320), "e4bda0");
-    AssertEq(utf8.CodepointHex(128512), "f09f9880");
-    AssertEq(utf8.CodepointHex(55296), "");
-    AssertEq(utf8.FromCodepoints([20320, 22909]), "e4bda0e5a5bd");
-    const c = utf8.DecodeFirst("e4bda0e5a5bd", 0);
+    AssertEq(Utf8Codec.CodepointHex(65), "41");
+    AssertEq(Utf8Codec.CodepointHex(233), "c3a9");
+    AssertEq(Utf8Codec.CodepointHex(20320), "e4bda0");
+    AssertEq(Utf8Codec.CodepointHex(128512), "f09f9880");
+    AssertEq(Utf8Codec.CodepointHex(55296), "");
+    AssertEq(Utf8Codec.FromCodepoints([20320, 22909]), "e4bda0e5a5bd");
+    const c = Utf8Codec.DecodeFirst("e4bda0e5a5bd", 0);
     Assert(c.Ok); AssertEq(c.CodePoint, 20320); AssertEq(c.Bytes, 3);
-    const c2 = utf8.DecodeFirst("e4bda0e5a5bd", 3);
+    const c2 = Utf8Codec.DecodeFirst("e4bda0e5a5bd", 3);
     Assert(c2.Ok); AssertEq(c2.CodePoint, 22909); AssertEq(c2.Bytes, 3);
-    const emoji = utf8.DecodeFirst("f09f9880", 0);
+    const emoji = Utf8Codec.DecodeFirst("f09f9880", 0);
     Assert(emoji.Ok); AssertEq(emoji.CodePoint, 128512); AssertEq(emoji.Bytes, 4);
 }
 
 @Test
 fn rejects_invalid_sequences(){
-    Assert(utf8.ValidateHex("68656c6c6f"));
-    Assert(utf8.ValidateHex("e4bda0e5a5bd"));
-    AssertEq(utf8.CountRunes("e4bda0e5a5bd"), 2);
-    Assert(!utf8.ValidateHex("c0af"));
-    Assert(!utf8.ValidateHex("80"));
-    Assert(!utf8.ValidateHex("e4bda0ff"));
-    Assert(!utf8.ValidateHex("edA080"));
-    Assert(!utf8.ValidateHex("f5808080"));
-    AssertEq(utf8.CountRunes("c0af"), -1);
-    Assert(!utf8.DecodeFirst("e4", 0).Ok);
+    Assert(Utf8Codec.ValidateHex("68656c6c6f"));
+    Assert(Utf8Codec.ValidateHex("e4bda0e5a5bd"));
+    AssertEq(Utf8Codec.CountRunes("e4bda0e5a5bd"), 2);
+    Assert(!Utf8Codec.ValidateHex("c0af"));
+    Assert(!Utf8Codec.ValidateHex("80"));
+    Assert(!Utf8Codec.ValidateHex("e4bda0ff"));
+    Assert(!Utf8Codec.ValidateHex("edA080"));
+    Assert(!Utf8Codec.ValidateHex("f5808080"));
+    AssertEq(Utf8Codec.CountRunes("c0af"), -1);
+    Assert(!Utf8Codec.DecodeFirst("e4", 0).Ok);
+}
+
+@Test
+fn rejects_malformed_hex_and_all_or_none_codepoints() {
+    Assert(!Utf8Codec.ValidateHex("0"));
+    Assert(!Utf8Codec.ValidateHex("gg"));
+    Assert(!Utf8Codec.ValidateHex("00ff"));
+    AssertEq(Utf8Codec.CountRunes("a"), -1);
+    Assert(!Utf8Codec.DecodeFirst("41gg",0).Ok);
+    Assert(!Utf8Codec.DecodeFirst("e4bda0",1).Ok);
+    Assert(!Utf8Codec.DecodeFirst("41",-1).Ok);
+    Assert(!Utf8Codec.DecodeFirst("41",1).Ok);
+    Assert(Utf8Codec.ValidateHex("00F48FBFBF"));
+    AssertEq(Utf8Codec.CountRunes("00F48FBFBF"), 2);
+    AssertEq(Utf8Codec.FromCodepoints([65,55296,66]), "");
+    const bad = Utf8Codec.FromCodepointsChecked([65,55296,66]);
+    Assert(!bad.Ok); AssertEq(bad.ErrorAt,1); AssertEq(bad.Hex,"");
+    const empty: [int64] = [];
+    Assert(Utf8Codec.FromCodepointsChecked(empty).Ok);
+    AssertEq(Utf8Codec.CodepointHex(1114111),"f48fbfbf");
+    AssertEq(Utf8Codec.CodepointHex(9223372036854775807),"");
 }
